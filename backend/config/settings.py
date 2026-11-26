@@ -20,13 +20,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-!ymkg4s*_z**!8zvcp75fdlp3c0-a4d%44*ualf5ifzlq79p76'
-
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
-
-ALLOWED_HOSTS = []
+# SECURITY WARNING: segredo, DEBUG e ALLOWED_HOSTS definidos mais abaixo, a partir do ambiente.
+SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'dev-only-insecure-key')
 
 
 # Application definition
@@ -59,10 +54,37 @@ MAILERS = {
 }
 DEFAULT_FROM_EMAIL = 'options <nao-responda@localhost>'
 
-# Decimais saem como número no JSON (o React espera número, não texto).
+# API: autenticação por sessão (frontend no mesmo domínio). Padrão: exige login.
+# Endpoints públicos declaram AllowAny na própria view.
 REST_FRAMEWORK = {
-    'COERCE_DECIMAL_TO_STRING': False,
+    'COERCE_DECIMAL_TO_STRING': False,  # decimais saem como número no JSON
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.IsAuthenticated',
+    ],
+    'DEFAULT_RENDERER_CLASSES': [
+        'rest_framework.renderers.JSONRenderer',
+    ],
+    # Limites contra abuso (login, cadastro e disparo de e-mails).
+    'DEFAULT_THROTTLE_RATES': {
+        'login': '5/minute',
+        'cadastro': '10/hour',
+        'recuperacao': '5/hour',
+        'confirmacao': '20/hour',
+    },
 }
+
+# Produção: segredo e modo debug vêm do ambiente. Em desenvolvimento, use DJANGO_DEBUG=1.
+DEBUG = os.environ.get('DJANGO_DEBUG', '0') == '1'
+if not DEBUG:
+    SECRET_KEY = os.environ['DJANGO_SECRET_KEY']  # obrigatório fora do modo debug
+    ALLOWED_HOSTS = [h for h in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',') if h]
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+else:
+    ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',

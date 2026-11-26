@@ -4,6 +4,7 @@ from . import services
 from .models import Ativo, Balanco, Cotacao, Fonte, IndicadorMacro, InformeFII, TituloTesouro
 
 AVISO_SIMULADA = 'Cotação simulada (protótipo). Não representa preço real.'  # RN12
+AVISO_SIMULADO_LOCAL = 'Dados simulados (ambiente local). Não representam dados reais de mercado.'  # RN12
 AVISO_ATRASO = 'Cotação com atraso de {minutos} minutos (RN11).'
 
 
@@ -107,10 +108,23 @@ class AtivoDetalheSerializer(serializers.ModelSerializer):
         return InformeFIISerializer(informe).data if informe else None
 
     def get_aviso(self, obj):
+        # RN12: qualquer dado simulado sinaliza o aviso, mesmo que o restante seja real.
+        if self._tem_dado_simulado(obj):
+            return AVISO_SIMULADO_LOCAL
         # RN15: ativo sem balanço mostra só os dados disponíveis, com aviso.
         if obj.tipo == Ativo.Tipo.ACAO and services.ultimo_balanco(obj) is None:
             return services.MSG_SEM_BALANCO
         return None
+
+    def _tem_dado_simulado(self, obj):
+        cotacao = services.ultima_cotacao(obj)
+        if cotacao is not None and cotacao.simulada:
+            return True
+        balanco = services.ultimo_balanco(obj)
+        if balanco is not None and balanco.fonte.tipo == Fonte.Tipo.PROTOTIPO:
+            return True
+        informe = services.ultimo_informe_fii(obj)
+        return informe is not None and informe.fonte.tipo == Fonte.Tipo.PROTOTIPO
 
 
 class IndicadoresAcaoSerializer(serializers.Serializer):
